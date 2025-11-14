@@ -1,6 +1,10 @@
+from collections.abc import Iterator
+
 import scrapy
-from scrapy.http import Response
+from scrapy.http import Request, Response
 from typing_extensions import Any, override
+
+Item = dict[str, str | None]
 
 
 class GetBooksWithCategoryArgSpider(scrapy.Spider):
@@ -51,7 +55,16 @@ class GetBooksWithCategoryArgSpider(scrapy.Spider):
                 category_link = category_html.attrib["href"]
                 yield response.follow(category_link, callback=self.parse_book)
 
-    def parse_book(self, response: Response):
+    def parse_book(self, response: Response) -> Iterator[Request | Item]:
         for book in response.css(".product_pod"):
             book_title = book.css("h3 a::attr(title)").get()
             yield {"title": book_title}
+
+        # Cek apakah ada tombol next atau engga
+        yield from self.parse_next_page(response)
+
+    def parse_next_page(self, response: Response) -> Iterator[Request]:
+        next_url = response.css(".next a::attr(href)").get()
+        if not next_url:
+            return
+        yield response.follow(next_url, callback=self.parse_book)
